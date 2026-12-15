@@ -1,0 +1,26 @@
+name: Build TextilePro Desktop Installers
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --legacy-peer-deps
+      - run: npm run build
+      - run: |
+          npx esbuild electron/main.cjs --minify --platform=node --outfile=electron/main.cjs --allow-overwrite
+          npx esbuild electron/preload.cjs --minify --platform=node --outfile=electron/preload.cjs --allow-overwrite
+      - run: npm install --no-save --legacy-peer-deps electron electron-builder
+      - run: npx electron-builder --win --config electron-builder.yml --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TextilePro-Windows-Setup-EXE
+          path: release/TextilePro-Setup-*.exe
+          if-no-files-found: error
