@@ -1,0 +1,101 @@
+.brand-elgenius {
+  background: var(--gradient-brand);
+  background-size: 250% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 10px var(--primary-glow));
+  animation: elgeniusGradientFlow 4.5s linear infinite;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), filter 0.25s ease;
+  display: inline-block;
+}
+
+.brand-elgenius:hover {
+  transform: scale(1.06) translateY(-1px);
+  filter: drop-shadow(0 0 18px var(--primary-glow)) drop-shadow(0 0 8px rgba(239, 68, 68, 0.45));
+  animation-duration: 1.6s;
+}
+
+.logo-ring-spinner {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  background: conic-gradient(from 0deg, var(--primary), #ef4444, var(--secondary), var(--primary));
+  animation: elgeniusSpin 4s linear infinite;
+}
+
+.logo-ring-pulse {
+  position: absolute;
+  inset: -6px;
+  border-radius: 9999px;
+  border: 1px solid var(--primary);
+  animation: elgeniusPulseRing 2.6s ease-out infinite;
+  pointer-events: none;
+}
+
+.stagger-item {
+  animation: elgeniusFadeUp 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.splash-title {
+  font-size: 3rem;
+  font-weight: 800;
+  animation: elgeniusGradientFlow 3s linear infinite, elgeniusGlitch 0.45s steps(2, end) infinite alternate;
+}
+
+.splash-flash {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 182, 212, 0.12);
+  pointer-events: none;
+  animation: elgeniusLightning 2.2s ease-in-out infinite;
+}
+
+.animations-off *,
+.animations-off *::before,
+.animations-off *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@keyframes elgeniusGradientFlow {
+  0% { background-position: 0% center; }
+  100% { background-position: 250% center; }
+}
+
+@keyframes elgeniusSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes elgeniusPulseRing {
+  0% { transform: scale(0.95); opacity: 0.7; }
+  70% { transform: scale(1.18); opacity: 0; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+
+@keyframes elgeniusFadeUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes elgeniusGlitch {
+  0% { transform: translate(0); text-shadow: 2px 0 #ef4444, -2px 0 #06b6d4; }
+  50% { transform: translate(-1.5px, 1px); text-shadow: -2px 0 #ef4444, 2px 0 #06b6d4; }
+  100% { transform: translate(1.5px, -1px); text-shadow: 0 0 18px rgba(6, 182, 212, 0.7); }
+}
+
+@keyframes elgeniusLightning {
+  0%, 18%, 24%, 56%, 62%, 100% { opacity: 0; }
+  19%, 22%, 58% { opacity: 0.85; }
+  20%, 59% { opacity: 0.2; }
+}

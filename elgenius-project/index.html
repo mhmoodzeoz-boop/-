@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="default">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Elgenius — نظام إدارة مركز صيانة الكمبيوتر واللابتوب</title>
+  <link rel="stylesheet" href="assets/css/themes.css" />
+  <link rel="stylesheet" href="assets/css/animations.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <!-- Splash Intro Screen -->
+  <div id="splash-screen" class="splash-screen">
+    <canvas id="splash-canvas" class="splash-canvas"></canvas>
+    <div class="splash-flash"></div>
+    <div class="splash-content">
+      <div class="splash-logo-wrap">
+        <div class="logo-ring-spinner"></div>
+        <div class="logo-ring-pulse"></div>
+        <img src="assets/img/logo.png" alt="Elgenius Logo" class="splash-logo-img" />
+      </div>
+      <h1 class="brand-elgenius splash-title">Elgenius</h1>
+      <p class="splash-subtitle">نظام إدارة مركز صيانة الكمبيوتر واللابتوب</p>
+      <button type="button" id="splash-skip-btn" class="btn btn-outline btn-sm">دخول سريع</button>
+    </div>
+  </div>
+
+  <!-- Mouse Reactive Background -->
+  <div id="mouse-glow" class="mouse-glow" aria-hidden="true"></div>
+  <canvas id="mouse-canvas" class="mouse-canvas" aria-hidden="true"></canvas>
+
+  <!-- Fixed Header -->
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="header-top">
+        <div class="brand-area">
+          <button type="button" id="header-logo-btn" class="logo-btn" title="اضغط لمعاينة الشعار بحجم أكبر">
+            <span class="logo-ring-spinner" aria-hidden="true"></span>
+            <span class="logo-ring-pulse" aria-hidden="true"></span>
+            <img src="assets/img/logo.png" alt="شعار Elgenius" class="header-logo-img" />
+          </button>
+          <div class="brand-titles">
+            <span class="brand-elgenius brand-name">Elgenius</span>
+            <span class="brand-desc">إدارة صيانة الكمبيوتر واللابتوب</span>
+          </div>
+        </div>
+        <div id="header-date" class="header-date"></div>
+      </div>
+
+      <nav class="nav-bar" aria-label="التنقل الرئيسي">
+        <button type="button" class="nav-btn active" data-section="dashboard">📊 لوحة التحكم</button>
+        <button type="button" class="nav-btn" data-section="tickets">🧰 تذاكر الصيانة</button>
+        <button type="button" class="nav-btn" data-section="rejected">🚫 الرفض</button>
+        <button type="button" class="nav-btn" data-section="tasks">📋 مهمات</button>
+        <button type="button" class="nav-btn" data-section="warehouses">🏬 المخازن</button>
+        <button type="button" class="nav-btn" data-section="parts">🔩 قطع الغيار</button>
+        <button type="button" class="nav-btn" data-section="income">💰 سجل الدخل</button>
+        <button type="button" class="nav-btn" data-section="expenses">🧾 سجل المصروفات</button>
+        <button type="button" class="nav-btn" data-section="advances">💵 سجل السلف</button>
+        <button type="button" class="nav-btn" data-section="inventory">📦 جرد المحل</button>
+        <button type="button" class="nav-btn" data-section="settings">⚙️ الإعدادات</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="container app-main">
+    <section id="view-dashboard" class="view-section active"></section>
+    <section id="view-tickets" class="view-section"></section>
+    <section id="view-rejected" class="view-section"></section>
+    <section id="view-tasks" class="view-section"></section>
+    <section id="view-warehouses" class="view-section"></section>
+    <section id="view-parts" class="view-section"></section>
+    <section id="view-income" class="view-section"></section>
+    <section id="view-expenses" class="view-section"></section>
+    <section id="view-advances" class="view-section"></section>
+    <section id="view-inventory" class="view-section"></section>
+    <section id="view-settings" class="view-section"></section>
+    <section id="view-arcade" class="view-section"></section>
+  </main>
+
+  <!-- Generic Form Modal -->
+  <div id="app-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title" class="modal-title"></h3>
+        <button type="button" id="modal-close-btn" class="icon-btn" aria-label="إغلاق">✕</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <h3 id="confirm-title" class="modal-title">تأكيد الإجراء</h3>
+      <p id="confirm-message" class="confirm-text"></p>
+      <div class="modal-actions">
+        <button type="button" id="confirm-cancel-btn" class="btn btn-outline">إلغاء</button>
+        <button type="button" id="confirm-ok-btn" class="btn btn-danger">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Logo Preview Modal -->
+  <div id="logo-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm text-center">
+      <button type="button" id="logo-modal-close" class="icon-btn modal-close-corner" aria-label="إغلاق">✕</button>
+      <div class="logo-preview-wrap">
+        <div class="logo-ring-spinner"></div>
+        <img src="assets/img/logo.png" alt="Elgenius Wolf Logo" class="logo-preview-img" />
+      </div>
+      <h3 class="brand-elgenius" style="font-size: 2rem; margin-top: 10px;">Elgenius</h3>
+      <p class="muted-text" style="font-size: 12px;">شعار نظام إدارة صيانة الكمبيوتر واللابتوب</p>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Scripts (deferred in order for 100% offline file:// compatibility) -->
+  <script defer src="assets/js/storage.js"></script>
+  <script defer src="assets/js/animations.js"></script>
+  <script defer src="assets/js/print-export.js"></script>
+  <script defer src="assets/js/backup.js"></script>
+  <script defer src="assets/js/dashboard.js"></script>
+  <script defer src="assets/js/tickets.js"></script>
+  <script defer src="assets/js/rejected.js"></script>
+  <script defer src="assets/js/tasks.js"></script>
+  <script defer src="assets/js/warehouses.js"></script>
+  <script defer src="assets/js/parts.js"></script>
+  <script defer src="assets/js/income.js"></script>
+  <script defer src="assets/js/expenses.js"></script>
+  <script defer src="assets/js/advances.js"></script>
+  <script defer src="assets/js/inventory.js"></script>
+  <script defer src="assets/js/settings.js"></script>
+  <script defer src="assets/js/arcade.js"></script>
+  <script defer src="assets/js/app.js"></script>
+</body>
+</html>

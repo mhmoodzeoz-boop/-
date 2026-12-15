@@ -1,0 +1,54 @@
+appId: com.textilepro.factoryerp
+productName: TextilePro
+copyright: TextilePro Garment Factory Management
+directories:
+  output: release
+files:
+  - dist/**/*
+  - "!dist/*.exe"
+  - "!dist/*.zip"
+  - "!dist/exe-parts/**"
+  - electron/**/*
+  - package.json
+asar: true
+win:
+  icon: electron/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  include: build/installer.nsh
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: TextilePro
+  artifactName: TextilePro-Setup-${version}.${ext}
+linux:
+  icon: electron/icon.png
+  category: Office;Utility;
+  maintainer: TextilePro <support@textilepro.local>
+  synopsis: TextilePro - نظام إدارة مصنع الملابس وتوريد المكاتب والبالات
+  syncDesktopName: true
+  target:
+    - target: rpm
+      arch:
+        - x64
+    - target: AppImage
+      arch:
+        - x64
+rpm:
+  artifactName: TextilePro-${version}.x86_64.${ext}
+  compression: gzip
+  depends:
+    - gtk3
+    - nss
+    - alsa-lib
+    - mesa-libgbm
+    - libXScrnSaver
+    - libXtst
+    - xdg-utils
+appImage:
+  artifactName: TextilePro-${version}.x86_64.${ext}
