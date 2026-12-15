@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Clock,
   Gamepad2,
-  KeyRound,
   Lock,
   ShieldAlert,
   X,
@@ -122,13 +121,11 @@ export default function App() {
   } | null>(null);
   const [activeAlarm, setActiveAlarm] = useState<ReminderItem | null>(null);
 
-  // Desktop Single-PC Hardware Lock State (only triggers in packaged Desktop EXE/RPM)
+  // Desktop Transfer Lock State (only triggers if user enabled "منع نقل" and copied folder to another PC)
   const [desktopLockState, setDesktopLockState] = useState<{
     locked: boolean;
     machineId: string;
   } | null>(null);
-  const [activationCode, setActivationCode] = useState('');
-  const [activationError, setActivationError] = useState('');
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -527,18 +524,6 @@ export default function App() {
     }
   };
 
-  const handleActivateDesktop = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!window.desktopBridge?.activateLicense) return;
-    const res = await window.desktopBridge.activateLicense(activationCode.trim());
-    if (res.ok) {
-      setDesktopLockState(null);
-      notify('success', res.message || 'تم تفعيل النسخة على هذا الجهاز بنجاح');
-    } else {
-      setActivationError(res.message || 'كود التفعيل غير صالح لهذا الجهاز');
-    }
-  };
-
   const activeRemindersCount = db.reminders.filter((r) => !r.done).length;
   const rejectedCount = db.tickets.filter((t) => Boolean(t.rejected)).length;
 
@@ -554,48 +539,24 @@ export default function App() {
         />
       )}
 
-      {/* Hardware Machine Lock Screen (Desktop Only) */}
+      {/* Anti-Transfer Lock Screen (Only shown if a locked installation was copied to another PC) */}
       {desktopLockState?.locked && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/95 backdrop-blur-lg p-4">
-          <form
-            onSubmit={handleActivateDesktop}
+          <div
             className="w-full max-w-md rounded-2xl border border-rose-500/40 p-6 shadow-2xl space-y-4 text-center"
             style={{ backgroundColor: 'var(--bg-panel)' }}
           >
             <ShieldAlert className="w-12 h-12 text-rose-400 mx-auto" />
             <h2 className="text-lg font-extrabold text-rose-300">
-              هذا البرنامج مرخص لجهاز آخر فقط
+              البرنامج محمي بخاصية «منع النقل»
             </h2>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              النسخة محمية ضد النسخ والنقل بين الأجهزة. لتفعيل التشغيل على هذا الكمبيوتر أدخل كود التفعيل الخاص بمعرف الجهاز التالي:
+              تم قفل هذه النسخة للعمل على الجهاز الأصلي المثبت عليه فقط ولا يمكن نقلها أو تشغيلها على جهاز آخر.
             </p>
-            <div className="rounded-xl border p-3 font-mono-num text-sm font-extrabold text-cyan-300 select-all" style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}>
-              {desktopLockState.machineId}
+            <div className="rounded-xl border p-3 font-mono-num text-xs font-bold text-slate-400" style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}>
+              معرف الجهاز الحالي: {desktopLockState.machineId}
             </div>
-            <input
-              type="text"
-              required
-              value={activationCode}
-              onChange={(e) => {
-                setActivationCode(e.target.value);
-                setActivationError('');
-              }}
-              placeholder="أدخل كود التفعيل (XXXX-XXXX-XXXX)"
-              className="w-full px-4 py-2.5 rounded-xl border text-center font-mono-num text-sm uppercase"
-              style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
-            />
-            {activationError && (
-              <div className="text-xs font-bold text-rose-400">{activationError}</div>
-            )}
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl font-bold text-slate-950 flex items-center justify-center gap-2 cursor-pointer"
-              style={{ backgroundColor: 'var(--primary)' }}
-            >
-              <KeyRound className="w-4 h-4" />
-              <span>تفعيل على هذا الجهاز</span>
-            </button>
-          </form>
+          </div>
         </div>
       )}
 

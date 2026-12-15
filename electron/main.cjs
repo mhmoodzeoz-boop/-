@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session } = require('electron');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -10,8 +10,8 @@ const DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const ICON_PATH = path.resolve(__dirname, 'icon.png');
 const PRELOAD_PATH = path.resolve(__dirname, 'preload.cjs');
 
-// HMAC Secret used for binding app installation to hardware Machine ID
 const LOCK_SECRET = 'TXP-FACTORY-ERP-HARDWARE-SALT-9F3A7C21';
+const TRANSFER_LOCK_PIN = '2845';
 
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
@@ -53,7 +53,7 @@ function getOsMachineGuid() {
       }
     }
   } catch {
-    // Fallback to OS hardware traits below
+    // Fallback below
   }
   return '';
 }
@@ -81,118 +81,63 @@ function computeHardwareFingerprint() {
   return `TXP-${hash.slice(0, 4)}-${hash.slice(4, 8)}-${hash.slice(8, 12)}`;
 }
 
-function computeActivationCode(machineId) {
-  const sig = crypto
-    .createHmac('sha256', LOCK_SECRET)
-    .update(`ACTIVATE::${machineId}`)
-    .digest('hex')
-    .toUpperCase();
-  return `${sig.slice(0, 4)}-${sig.slice(4, 8)}-${sig.slice(8, 12)}`;
-}
-
 function signRecord(machineId) {
   return crypto
     .createHmac('sha256', LOCK_SECRET)
-    .update(`BIND::${machineId}`)
+    .update(`TRANSFER_LOCK::${machineId}`)
     .digest('hex');
 }
 
-function readWindowsInstallStamp() {
-  if (process.platform !== 'win32') return null;
-  try {
-    const out = execSync(
-      'reg query "HKCU\\Software\\TextilePro" /v InstallStamp',
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
-    );
-    const match = out.match(/InstallStamp\s+REG_SZ\s+([^\r\n]+)/i);
-    return match && match[1] ? match[1].trim() : null;
-  } catch {
-    return null;
-  }
+function getLockFilePaths() {
+  return {
+    userLockPath: path.join(app.getPath('userData'), 'transfer.lock'),
+    execDirLockPath: path.join(path.dirname(process.execPath), '.txp.lock'),
+  };
 }
 
-function writeWindowsInstallStamp(val) {
-  if (process.platform !== 'win32') return;
-  try {
-    execSync(
-      `reg add "HKCU\\Software\\TextilePro" /v InstallStamp /t REG_SZ /d "${val}" /f`,
-      { stdio: ['ignore', 'ignore', 'ignore'] }
-    );
-  } catch {
-    // ignore
-  }
-}
-
+/**
+ * By default (before user enables "منع نقل" in Settings), NO lock exists and the app opens freely.
+ * Once the user enables "منع نقل" with PIN 2845, .txp.lock & transfer.lock are written with THIS machine's ID.
+ * If the installed folder is copied to another PC, .txp.lock sees machineId !== currentMachineId and locks the app.
+ */
 function verifyDeviceLock() {
   const currentMachineId = computeHardwareFingerprint();
   const expectedSig = signRecord(currentMachineId);
-  const userLockPath = path.join(app.getPath('userData'), 'license.dat');
-  const execDirLockPath = path.join(path.dirname(process.execPath), '.txp.lock');
+  const { userLockPath, execDirLockPath } = getLockFilePaths();
 
-  // 1. If executable folder already holds a lock for another PC -> reject immediately
-  if (app.isPackaged && fs.existsSync(execDirLockPath)) {
+  const checkFile = (filePath) => {
+    if (!fs.existsSync(filePath)) return null;
     try {
-      const data = JSON.parse(fs.readFileSync(execDirLockPath, 'utf8'));
-      if (data.machineId !== currentMachineId || data.sig !== expectedSig) {
-        if (fs.existsSync(userLockPath)) {
-          const uData = JSON.parse(fs.readFileSync(userLockPath, 'utf8'));
-          if (uData.machineId === currentMachineId && uData.sig === expectedSig) {
-            return { locked: false, licensed: true, machineId: currentMachineId };
-          }
-        }
-        return { locked: true, licensed: false, machineId: currentMachineId };
-      }
+      const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      const valid = data.machineId === currentMachineId && data.sig === expectedSig;
+      return { exists: true, valid };
     } catch {
-      return { locked: true, licensed: false, machineId: currentMachineId };
+      return { exists: true, valid: false };
     }
+  };
+
+  const execRes = app.isPackaged ? checkFile(execDirLockPath) : null;
+  const userRes = checkFile(userLockPath);
+
+  if (!execRes && !userRes) {
+    // Transfer lock has NOT been enabled yet -> open freely on installation!
+    return {
+      locked: false,
+      transferLocked: false,
+      licensed: true,
+      machineId: currentMachineId,
+    };
   }
 
-  // 2. If userData already holds a license -> verify it matches THIS hardware
-  if (fs.existsSync(userLockPath)) {
-    try {
-      const data = JSON.parse(fs.readFileSync(userLockPath, 'utf8'));
-      if (data.machineId === currentMachineId && data.sig === expectedSig) {
-        return { locked: false, licensed: true, machineId: currentMachineId };
-      }
-      return { locked: true, licensed: false, machineId: currentMachineId };
-    } catch {
-      return { locked: true, licensed: false, machineId: currentMachineId };
-    }
-  }
+  const isForeign =
+    (execRes && !execRes.valid) || (userRes && !userRes.valid);
 
-  // 3. On packaged Windows build, require the Setup.exe Registry InstallStamp!
-  //    If someone copies the installed folder to a second PC and even deletes .txp.lock,
-  //    the second PC will NOT have InstallStamp in its Windows Registry, so it stays LOCKED.
-  if (app.isPackaged && process.platform === 'win32') {
-    const stamp = readWindowsInstallStamp();
-    if (!stamp) {
-      return { locked: true, licensed: false, machineId: currentMachineId };
-    }
-    if (stamp !== 'PENDING_BIND' && stamp !== expectedSig) {
-      return { locked: true, licensed: false, machineId: currentMachineId };
-    }
-  }
-
-  // Clean first launch right after official Setup installation -> bind strictly to this PC
-  const payload = JSON.stringify({
+  return {
+    locked: Boolean(isForeign),
+    transferLocked: true,
+    licensed: !isForeign,
     machineId: currentMachineId,
-    sig: expectedSig,
-    boundAt: new Date().toISOString(),
-  });
-  try {
-    fs.writeFileSync(userLockPath, payload, 'utf8');
-  } catch {
-    // ignore
-  }
-  if (app.isPackaged) {
-    try {
-      fs.writeFileSync(execDirLockPath, payload, 'utf8');
-    } catch {
-      // ignore if Program Files is read-only
-    }
-    writeWindowsInstallStamp(expectedSig);
-  }
-  return { locked: false, licensed: true, machineId: currentMachineId };
+  };
 }
 
 function blockDevToolsAndSourceInspection(win) {
@@ -242,7 +187,6 @@ function openWhatsAppWindow(targetUrl = 'https://web.whatsapp.com') {
     },
   });
 
-  // Modern Chrome User-Agent required by web.whatsapp.com
   whatsappWindow.webContents.setUserAgent(
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
   );
@@ -333,28 +277,56 @@ app.whenReady().then(() => {
     return verifyDeviceLock();
   });
 
-  ipcMain.handle('txp:activate-license', (_event, code) => {
-    const currentMachineId = computeHardwareFingerprint();
-    const expectedCode = computeActivationCode(currentMachineId);
-    if (String(code || '').trim().toUpperCase() === expectedCode) {
-      const sig = signRecord(currentMachineId);
-      const payload = JSON.stringify({
-        machineId: currentMachineId,
-        sig,
-        boundAt: new Date().toISOString(),
-      });
-      try {
-        fs.writeFileSync(path.join(app.getPath('userData'), 'license.dat'), payload, 'utf8');
-        if (app.isPackaged) {
-          fs.writeFileSync(path.join(path.dirname(process.execPath), '.txp.lock'), payload, 'utf8');
-          writeWindowsInstallStamp(sig);
-        }
-      } catch {
-        // ignore
-      }
-      return { ok: true, message: 'تم تفعيل النسخة وربطها بهذا الجهاز بنجاح' };
+  ipcMain.handle('txp:enable-transfer-lock', (_event, pin) => {
+    if (String(pin || '').trim() !== TRANSFER_LOCK_PIN) {
+      return { ok: false, message: 'الرمز السري غير صحيح' };
     }
-    return { ok: false, message: 'كود التفعيل غير صحيح لهذا الجهاز' };
+    const status = verifyDeviceLock();
+    if (status.locked) {
+      return { ok: false, message: 'النسخة مقفولة بالفعل على جهاز آخر' };
+    }
+    const currentMachineId = status.machineId;
+    const payload = JSON.stringify({
+      machineId: currentMachineId,
+      sig: signRecord(currentMachineId),
+      lockedAt: new Date().toISOString(),
+    });
+    const { userLockPath, execDirLockPath } = getLockFilePaths();
+    try {
+      fs.writeFileSync(userLockPath, payload, 'utf8');
+      if (app.isPackaged) {
+        fs.writeFileSync(execDirLockPath, payload, 'utf8');
+      }
+      return {
+        ok: true,
+        machineId: currentMachineId,
+        message: 'تم تفعيل منع النقل وربط البرنامج بهذا الجهاز فقط بنجاح',
+      };
+    } catch {
+      return { ok: false, message: 'تعذر كتابة ملف القفل في مجلد التثبيت' };
+    }
+  });
+
+  ipcMain.handle('txp:disable-transfer-lock', (_event, pin) => {
+    if (String(pin || '').trim() !== TRANSFER_LOCK_PIN) {
+      return { ok: false, message: 'الرمز السري غير صحيح' };
+    }
+    const status = verifyDeviceLock();
+    if (status.locked) {
+      return { ok: false, message: 'لا يمكن فك القفل من جهاز آخر' };
+    }
+    const { userLockPath, execDirLockPath } = getLockFilePaths();
+    try {
+      if (fs.existsSync(userLockPath)) fs.unlinkSync(userLockPath);
+      if (fs.existsSync(execDirLockPath)) fs.unlinkSync(execDirLockPath);
+      return {
+        ok: true,
+        machineId: status.machineId,
+        message: 'تم إلغاء قفل منع النقل بنجاح',
+      };
+    } catch {
+      return { ok: false, message: 'تعذر حذف ملف القفل' };
+    }
   });
 
   ipcMain.handle('txp:open-whatsapp-window', (_event, url) => {

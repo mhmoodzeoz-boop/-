@@ -47,12 +47,18 @@ declare global {
       openWhatsAppWindow?: (url?: string) => Promise<{ ok: boolean }>;
       getLicenseStatus?: () => Promise<{
         locked: boolean;
+        transferLocked?: boolean;
         licensed: boolean;
         machineId: string;
-        appName: string;
       }>;
-      activateLicense?: (code: string) => Promise<{
+      enableTransferLock?: (pin: string) => Promise<{
         ok: boolean;
+        machineId?: string;
+        message: string;
+      }>;
+      disableTransferLock?: (pin: string) => Promise<{
+        ok: boolean;
+        machineId?: string;
         message: string;
       }>;
     };

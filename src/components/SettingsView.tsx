@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Building2,
   CalendarCheck2,
@@ -17,6 +17,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -144,8 +145,12 @@ export function SettingsView({
   const [pinDraft, setPinDraft] = useState(db.settings.pinCode || '');
   const [snapshots, setSnapshots] = useState<DailySnapshot[]>(() => loadDailySnapshots());
   const [downloadingBuildZip, setDownloadingBuildZip] = useState(false);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [transferPinInput, setTransferPinInput] = useState('');
+  const [transferPinError, setTransferPinError] = useState('');
   const [desktopInfo, setDesktopInfo] = useState<{
     locked: boolean;
+    transferLocked?: boolean;
     licensed: boolean;
     machineId: string;
   } | null>(null);
@@ -303,6 +308,54 @@ export function SettingsView({
     } finally {
       setDownloadingBuildZip(false);
     }
+  };
+
+  const isTransferLocked = Boolean(
+    desktopInfo ? desktopInfo.transferLocked : db.settings.transferLockEnabled
+  );
+
+  const handleOpenTransferLockModal = () => {
+    setTransferPinInput('');
+    setTransferPinError('');
+    setTransferModalOpen(true);
+  };
+
+  const handleConfirmTransferLock = async (e: FormEvent) => {
+    e.preventDefault();
+    const pin = transferPinInput.trim();
+    if (pin !== '2845') {
+      setTransferPinError('كلمة السر غير صحيحة');
+      return;
+    }
+
+    if (window.desktopBridge?.enableTransferLock && window.desktopBridge?.disableTransferLock) {
+      const res = isTransferLocked
+        ? await window.desktopBridge.disableTransferLock(pin)
+        : await window.desktopBridge.enableTransferLock(pin);
+
+      if (!res.ok) {
+        setTransferPinError(res.message);
+        return;
+      }
+      setDesktopInfo((prev) =>
+        prev
+          ? { ...prev, transferLocked: !isTransferLocked, machineId: res.machineId || prev.machineId }
+          : null
+      );
+      onUpdateSettings({ transferLockEnabled: !isTransferLocked });
+      setTransferModalOpen(false);
+      onNotify('success', res.message);
+      return;
+    }
+
+    onUpdateSettings({ transferLockEnabled: !isTransferLocked });
+    setTransferModalOpen(false);
+    onNotify(
+      'success',
+      !isTransferLocked
+        ? 'تم تفعيل «منع النقل» — عند التشغيل كبرنامج كمبيوتر سيتم قفل النسخة على هذا الجهاز فقط'
+        : 'تم إلغاء تفعيل منع النقل'
+    );
   };
 
   return (
@@ -659,23 +712,49 @@ export function SettingsView({
           </div>
 
           <div
-            className="rounded-xl border p-3.5 space-y-1.5"
-            style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+            className="rounded-xl border p-4 space-y-3"
+            style={{
+              backgroundColor: 'var(--bg-input)',
+              borderColor: isTransferLocked ? '#10b981' : 'var(--border-subtle)',
+            }}
           >
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-400">
-              <ShieldCheck className="w-4 h-4" />
-              <span>حماية الكود المصدري وقفل التشغيل على جهاز واحد</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-400">
+                <ShieldCheck className="w-4 h-4" />
+                <span>منع نقل البرنامج وحماية السورس كود</span>
+              </div>
+              <span
+                className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                  isTransferLocked
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-amber-500/15 text-amber-300'
+                }`}
+              >
+                {isTransferLocked ? 'مُفعّل — مقفول على هذا الجهاز' : 'غير مُفعّل بعد'}
+              </span>
             </div>
-            {desktopInfo ? (
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                النسخة مفعلة ومربوطة ببصمة هذا الجهاز:{' '}
-                <strong className="font-mono-num text-cyan-300">{desktopInfo.machineId}</strong> — أدوات المطور والفحص معطلة ولا يمكن نقل مجلد التثبيت لجهاز آخر.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  عند بناء ملف التثبيت (Setup EXE) يتم ضغط الكود بدون خرائط مصدر وتغليفه في ASAR مع تعطيل أدوات المطور، وختم التثبيت في السجل وبصمة الجهاز بحيث لا يعمل المجلد إذا نُقل لجهاز آخر.
-                </p>
+
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              {isTransferLocked
+                ? `تم قفل هذه النسخة على هذا الجهاز فقط${desktopInfo ? ` (${desktopInfo.machineId})` : ''}، ولن تعمل إذا نُسخ مجلدها إلى أي جهاز آخر.`
+                : 'بعد تثبيت البرنامج على جهاز المصنع، اضغط زر «منع نقل» وأدخل الرمز السري لقفل البرنامج على هذا الجهاز فقط ومنع نسخه لأي كمبيوتر آخر.'}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleOpenTransferLockModal}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${
+                  isTransferLocked
+                    ? 'border border-rose-500/40 text-rose-300 hover:bg-rose-500/15'
+                    : 'text-slate-950 bg-emerald-400 hover:bg-emerald-300'
+                }`}
+              >
+                <Lock className="w-4 h-4" />
+                <span>{isTransferLocked ? 'إلغاء منع النقل (برمز)' : 'منع نقل البرنامج الآن'}</span>
+              </button>
+
+              {!desktopInfo && (
                 <button
                   type="button"
                   onClick={handleDownloadBuildZip}
@@ -686,11 +765,11 @@ export function SettingsView({
                   <span>
                     {downloadingBuildZip
                       ? 'جاري تجهيز الحزمة...'
-                      : 'تحميل حزمة بناء ملف التثبيت (GitHub ZIP)'}
+                      : 'تحميل حزمة بناء ملف التثبيت (ZIP)'}
                   </span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </section>
 
@@ -869,6 +948,57 @@ export function SettingsView({
           </div>
         )}
       </section>
+      {/* Transfer Lock Password Modal */}
+      {transferModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <form
+            onSubmit={handleConfirmTransferLock}
+            className="w-full max-w-xs rounded-2xl border p-6 text-center shadow-2xl space-y-4 animate-[elgeniusFadeUp_0.2s_ease-out]"
+            style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 font-bold text-sm">
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                <span>{isTransferLocked ? 'إلغاء قفل منع النقل' : 'تفعيل منع نقل البرنامج'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTransferModalOpen(false)}
+                className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              {isTransferLocked
+                ? 'أدخل الرمز السري لفك قفل منع النقل على هذا الجهاز.'
+                : 'أدخل الرمز السري لقفل البرنامج على هذا الجهاز ومنع تشغيله في حالة نقله لأي جهاز آخر.'}
+            </p>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoFocus
+              value={transferPinInput}
+              onChange={(e) => {
+                setTransferPinInput(e.target.value);
+                setTransferPinError('');
+              }}
+              placeholder="أدخل الرمز السري"
+              className="w-full px-4 py-2.5 rounded-xl border text-center text-lg font-mono-num tracking-widest"
+              style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+            />
+            {transferPinError && (
+              <div className="text-xs font-semibold text-rose-400">{transferPinError}</div>
+            )}
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 cursor-pointer"
+            >
+              {isTransferLocked ? 'فك القفل' : 'تأكيد منع النقل'}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

@@ -328,6 +328,7 @@ export interface AppSettings {
   printWatermark: boolean;
   autoDailyBackup: boolean;
   lastAutoBackupDate?: string;
+  transferLockEnabled?: boolean;
   pinCode: string;
   shopPhone: string;
   shopAddress: string;
